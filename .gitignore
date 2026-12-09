@@ -1,0 +1,23 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.sqlite
+*.db
+.pytest_cache/
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Uploaded & generated runtime data
+data/annual_reports/*.pdf
+data/processed/*
+!data/annual_reports/.gitkeep
+!data/processed/.gitkeep
+
+# Logs & OS
+*.log
+.DS_Store
+Thumbs.db
