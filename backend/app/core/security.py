@@ -4,6 +4,7 @@ import hashlib
 import re
 from pathlib import Path
 from fastapi import HTTPException, UploadFile, status
+import pymupdf as fitz
 
 from app.core.config import settings
 
@@ -28,7 +29,7 @@ def compute_sha256(data: bytes) -> str:
 
 
 async def validate_and_read_pdf(upload: UploadFile, max_bytes: int | None = None) -> tuple[bytes, str, str]:
-    """Validate uploaded PDF extension, size, and magic bytes.
+    """Validate uploaded PDF extension, size, magic bytes, and structural readability.
 
     Treats all uploaded file metadata and bytes as untrusted input.
     Returns (raw_bytes, safe_filename, sha256_hash).
@@ -66,6 +67,32 @@ async def validate_and_read_pdf(upload: UploadFile, max_bytes: int | None = None
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid PDF file: missing %PDF- header signature.",
         )
+
+    # Structural verification prevents truncated/corrupted/encrypted PDFs causing 500 downstream
+    try:
+        doc = fitz.open(stream=raw, filetype="pdf")
+        try:
+            if doc.is_encrypted:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="PDF is password-protected or encrypted; upload an unlocked statutory filing.",
+                )
+            if len(doc) == 0:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Corrupted or empty PDF: zero pages could be parsed.",
+                )
+            # Probe first page dict/text to fail fast on severely truncated streams without %%EOF/xref
+            _ = doc[0].get_text("text")
+        finally:
+            doc.close()
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Corrupted or truncated PDF structure: unable to parse PDF stream ({exc}).",
+        ) from exc
 
     return raw, safe_name, compute_sha256(raw)
 

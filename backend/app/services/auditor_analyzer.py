@@ -33,6 +33,7 @@ AUDITOR_CHECKS: list[dict] = [
         "weight": 42.0,
         "patterns": [
             re.compile(r"\badverse\s+opinion\b", re.I),
+            re.compile(r"\bdo\s+not\s+give\s+a\s+true\s+and\s+fair\s+view\b", re.I),
             re.compile(r"\bdisclaimer\s+of\s+opinion\b", re.I),
             re.compile(r"\bdo\s+not\s+express\s+an\s+opinion\b", re.I),
             re.compile(r"\bunable\s+to\s+obtain\s+sufficient\s+appropriate\s+audit\s+evidence\b", re.I),
@@ -118,12 +119,104 @@ AUDITOR_CHECKS: list[dict] = [
             "Sector-wide regulatory focus (e.g., ECL provisioning under Ind AS 109) without company-specific impairment.",
         ],
     },
+    {
+        "key": "auditor_resignation_turnover",
+        "title": "Statutory Auditor Resignation / Midterm Casual Vacancy",
+        "severity": "high",
+        "weight": 26.0,
+        "patterns": [
+            re.compile(r"\bresignation\s+of\s+(?:the\s+)?(?:previous|erstwhile|statutory)\s+auditor\b", re.I),
+            re.compile(r"\bcasual\s+vacancy\s+caused\s+by\s+resignation\b|\badt[- ]?3\b", re.I),
+        ],
+        "alternatives": [
+            "Mandatory 5/10-year audit rotation under Section 139(2) of the Companies Act, 2013 or merger of audit firm.",
+            "Commercial fee/capacity realignment prior to audit engagement.",
+        ],
+    },
 ]
 
 NEGATION_RE = re.compile(
-    r"\b(?:no\s+material\s+weakness|not\s+modified|unmodified\s+opinion|no\s+default|no\s+fraud|nothing\s+has\s+come\s+to\s+our\s+attention)\b",
+    r"\b(?:no\s+material\s+weakness(?:es)?|did\s+not\s+identify\s+any\s+material\s+weakness|not\s+modified|"
+    r"not\s+qualified|unmodified\s+opinion|no\s+default|no\s+fraud|nothing\s+has\s+come\s+to\s+our\s+attention|"
+    r"no\s+material\s+uncertainty\s+(?:exists|related)|responsibilities\s+of\s+management\s+for\s+going\s+concern|"
+    r"operating\s+effectively\s+as\s+at)\b",
     re.I,
 )
+
+
+@dataclass
+class AuditorOpinionClassification:
+    """Structured multi-label classification of a single year's Independent Auditor's Report."""
+
+    primary_opinion: str  # unmodified | qualified | adverse | disclaimer
+    detected_labels: set[str]
+    is_unmodified: bool
+    is_qualified: bool
+    is_adverse: bool
+    is_disclaimer: bool
+    has_going_concern: bool
+    has_emphasis_of_matter: bool
+    has_key_audit_matters: bool
+    has_ifc_weakness: bool
+    has_auditor_resignation: bool
+
+
+def classify_auditor_report(text: str, default_page: int = 1) -> AuditorOpinionClassification:
+    """Classify an Independent Auditor's Report across opinion & remark categories while filtering SA boilerplate."""
+    sents = extract_sentences_with_pages(text, default_page)
+    matched_keys: set[str] = set()
+    for item in sents:
+        if NEGATION_RE.search(item.text):
+            continue
+        for check in AUDITOR_CHECKS:
+            if any(p.search(item.text) for p in check["patterns"]):
+                matched_keys.add(check["key"])
+
+    is_adverse = "adverse_or_disclaimer" in matched_keys and bool(
+        re.search(r"\badverse\s+opinion\b|\bdo\s+not\s+give\s+a\s+true\s+and\s+fair\s+view\b", text, re.I)
+    )
+    is_disclaimer = "adverse_or_disclaimer" in matched_keys and not is_adverse
+    is_qualified = "qualified_opinion" in matched_keys
+    has_gc = "going_concern" in matched_keys
+    has_eom = "emphasis_of_matter" in matched_keys
+    has_kam = "kam_escalation" in matched_keys
+    has_ifc = "ifc_weakness" in matched_keys
+    has_resign = "auditor_resignation_turnover" in matched_keys
+
+    if is_disclaimer:
+        primary = "disclaimer"
+    elif is_adverse:
+        primary = "adverse"
+    elif is_qualified:
+        primary = "qualified"
+    else:
+        primary = "unmodified"
+
+    labels: set[str] = {primary}
+    if has_gc:
+        labels.add("going_concern")
+    if has_eom:
+        labels.add("emphasis_of_matter")
+    if has_kam:
+        labels.add("key_audit_matters")
+    if has_ifc:
+        labels.add("ifc_weakness")
+    if has_resign:
+        labels.add("auditor_resignation")
+
+    return AuditorOpinionClassification(
+        primary_opinion=primary,
+        detected_labels=labels,
+        is_unmodified=(primary == "unmodified"),
+        is_qualified=is_qualified,
+        is_adverse=is_adverse,
+        is_disclaimer=is_disclaimer,
+        has_going_concern=has_gc,
+        has_emphasis_of_matter=has_eom,
+        has_key_audit_matters=has_kam,
+        has_ifc_weakness=has_ifc,
+        has_auditor_resignation=has_resign,
+    )
 
 
 def _find_matching_sentences(section: IdentifiedSection | None, patterns: list[re.Pattern[str]]) -> list[tuple[int, str]]:

@@ -12,7 +12,14 @@ import type { FinancialMetric } from '../types/api';
 
 export function RatioComparisonChart({ metrics }: { metrics: FinancialMetric[] }) {
   const chartData = metrics
-    .filter((m) => m.previous_value !== null && m.current_value !== null && m.unit !== 'amount')
+    .filter(
+      (m) =>
+        m.previous_value !== null &&
+        m.current_value !== null &&
+        m.unit !== 'amount' &&
+        !m.unit.startsWith('INR') &&
+        ['improved', 'deteriorated', 'stable'].includes(m.status ?? 'stable')
+    )
     .slice(0, 8)
     .map((m) => ({
       name: m.metric_name.replace(' Ratio', '').replace('Turnover', 'Turn.'),

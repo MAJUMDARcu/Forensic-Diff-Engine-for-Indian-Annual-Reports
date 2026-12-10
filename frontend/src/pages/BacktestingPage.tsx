@@ -84,11 +84,14 @@ export function BacktestingPage() {
       </div>
 
       {/* Summary KPIs */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-5">
         <div className="terminal-card p-4">
-          <div className="text-xs uppercase text-slate-400">Sample Evaluated</div>
+          <div className="text-xs uppercase text-slate-400">LOCO Pre-Event Sample</div>
           <div className="mt-1 text-xl font-bold mono-num text-white">
             {report.distressed_count} Distressed / {report.healthy_peer_count} Peers
+          </div>
+          <div className="mt-1 text-[11px] text-slate-400">
+            {report.authentic_pdf_count ?? 0} authentic · {report.excerpt_benchmark_count ?? 0} excerpts
           </div>
         </div>
         <div className="terminal-card p-4">
@@ -107,6 +110,17 @@ export function BacktestingPage() {
           <div className="text-xs uppercase text-slate-400">Combined ROC-AUC</div>
           <div className="mt-1 text-xl font-bold mono-num text-slate-100">
             {report.model_ablation.combined_model?.roc_auc?.toFixed(3) ?? 'N/A'}
+          </div>
+        </div>
+        <div className="terminal-card p-4">
+          <div className="text-xs uppercase text-slate-400">Authentic Ground-Truth Acc.</div>
+          <div className="mt-1 text-xl font-bold mono-num text-emerald-300">
+            {report.extraction_benchmark_summary?.verified_ratio_accuracy != null
+              ? `${(report.extraction_benchmark_summary.verified_ratio_accuracy * 100).toFixed(0)}%`
+              : 'N/A'}
+          </div>
+          <div className="mt-1 text-[11px] text-slate-400">
+            Latency: {report.processing_latency_ms?.toFixed(1) ?? '0'} ms
           </div>
         </div>
       </div>
@@ -204,6 +218,7 @@ export function BacktestingPage() {
               <tr>
                 <th className="px-4 py-3">Company</th>
                 <th className="px-3 py-3">Classification</th>
+                <th className="px-3 py-3">Window</th>
                 <th className="px-3 py-3">Report Pair</th>
                 <th className="px-3 py-3">Pub → Event</th>
                 <th className="px-3 py-3">Lead</th>
@@ -227,6 +242,9 @@ export function BacktestingPage() {
                       {c.distress_category.replace(/_/g, ' ')}
                     </span>
                   </td>
+                  <td className="px-3 py-2.5 text-[10px] uppercase text-sky-300">
+                    {(c.detection_window ?? 'pre_distress').replace(/_/g, ' ')}
+                  </td>
                   <td className="px-3 py-2.5 text-slate-300">{c.comparison_pair}</td>
                   <td className="px-3 py-2.5 mono-num text-slate-400">
                     {c.publication_date} → {c.event_date ?? 'No Event'}
@@ -237,14 +255,104 @@ export function BacktestingPage() {
                   <td className="px-3 py-2.5">
                     <ScoreBadge score={c.combined_score} />
                   </td>
-                  <td className="px-3 py-2.5 text-[11px] text-slate-400">
-                    {c.data_source === 'authentic_pdf' ? 'Full PDF' : 'Excerpt'}
+                  <td className="px-3 py-2.5 text-[11px]">
+                    <span
+                      className={`rounded px-1.5 py-0.5 ${
+                        c.data_source === 'authentic_pdf'
+                          ? 'bg-emerald-500/20 text-emerald-300'
+                          : 'bg-slate-800 text-slate-300'
+                      }`}
+                    >
+                      {c.data_source === 'authentic_pdf' ? 'Authentic PDF' : 'Benchmark Excerpt'}
+                    </span>
                   </td>
                   <td className="px-4 py-2.5 text-slate-400">{c.notes}</td>
                 </tr>
               ))}
             </tbody>
           </table>
+        </div>
+      </div>
+
+      {/* Authentic Real-World vs Synthetic Separation */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <div className="terminal-card p-5">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold uppercase tracking-wider text-emerald-300">
+              Authentic Real-World Evaluations (DB)
+            </h2>
+            <span className="rounded bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase text-emerald-300">
+              Authentic PDF
+            </span>
+          </div>
+          <p className="mt-1 text-xs text-slate-400">
+            Post-distress confirmation runs are logged separately from pre-distress early-warning claims to prevent look-ahead bias.
+          </p>
+          <div className="mt-3 space-y-3 text-xs">
+            {(!report.authentic_real_world_cases || report.authentic_real_world_cases.length === 0) && (
+              <div className="rounded border border-slate-800 bg-slate-950/60 p-3 text-slate-400">
+                No authentic non-demo corporate runs stored yet.
+              </div>
+            )}
+            {report.authentic_real_world_cases?.map((ac) => (
+              <div key={ac.analysis_id} className="rounded border border-slate-800 bg-slate-950/70 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="font-semibold text-white">
+                      {ac.company} (#{ac.analysis_id})
+                    </div>
+                    <div className="text-[11px] text-slate-400">
+                      {ac.comparison_pair} · Window:{' '}
+                      <span className="text-amber-300">{ac.detection_window.replace(/_/g, ' ')}</span>
+                    </div>
+                  </div>
+                  <ScoreBadge score={ac.overall_score} />
+                </div>
+                <div className="mt-2 flex flex-wrap gap-3 text-[11px] text-slate-300">
+                  <span>Coverage: {(ac.financial_data_coverage * 100).toFixed(0)}%</span>
+                  <span>Confidence: {(ac.financial_extraction_confidence * 100).toFixed(0)}%</span>
+                  {ac.ratio_calculation_accuracy != null && (
+                    <span className="text-emerald-300">
+                      Verified Ratio Accuracy: {(ac.ratio_calculation_accuracy * 100).toFixed(0)}%
+                    </span>
+                  )}
+                </div>
+                <p className="mt-1.5 text-[11px] text-slate-400">{ac.notes}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="terminal-card p-5">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-200">
+              Synthetic Demonstration Separability
+            </h2>
+            <span className="rounded bg-slate-800 px-2 py-0.5 text-[10px] font-semibold uppercase text-slate-300">
+              Synthetic Demo
+            </span>
+          </div>
+          <p className="mt-1 text-xs text-slate-400">
+            Sample PDFs generated for regression testing — separated strictly from real-world empirical findings.
+          </p>
+          <div className="mt-3 space-y-2 text-xs">
+            {(!report.synthetic_demo_cases || report.synthetic_demo_cases.length === 0) && (
+              <div className="rounded border border-slate-800 bg-slate-950/60 p-3 text-slate-400">
+                No synthetic demo runs in current database.
+              </div>
+            )}
+            {report.synthetic_demo_cases?.map((sc) => (
+              <div key={sc.analysis_id} className="flex items-center justify-between rounded border border-slate-800 bg-slate-950/70 p-2.5">
+                <div>
+                  <div className="font-medium text-slate-200">{sc.company}</div>
+                  <div className="text-[11px] text-slate-400">
+                    {sc.comparison_pair} · Coverage {(sc.financial_data_coverage * 100).toFixed(0)}%
+                  </div>
+                </div>
+                <ScoreBadge score={sc.overall_score} />
+              </div>
+            ))}
+          </div>
         </div>
       </div>
     </div>

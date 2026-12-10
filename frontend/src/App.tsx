@@ -7,7 +7,7 @@ import {
   LayoutDashboard,
   SearchCheck,
 } from 'lucide-react';
-import type { AnalysisDetail, AnnualReport, Company, DashboardStats } from './types/api';
+import type { AnalysisDetail, AnalysisSummary, AnnualReport, Company, DashboardStats } from './types/api';
 import { api } from './services/api';
 import { DashboardPage } from './pages/DashboardPage';
 import { CompanyAnalysisPage } from './pages/CompanyAnalysisPage';
@@ -22,20 +22,23 @@ export default function App() {
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [companies, setCompanies] = useState<Company[]>([]);
   const [reports, setReports] = useState<AnnualReport[]>([]);
+  const [analyses, setAnalyses] = useState<AnalysisSummary[]>([]);
   const [selectedAnalysis, setSelectedAnalysis] = useState<AnalysisDetail | null>(null);
   const [apiError, setApiError] = useState<string | null>(null);
 
   const refreshAll = useCallback(async () => {
     try {
       setApiError(null);
-      const [dash, comps, reps] = await Promise.all([
+      const [dash, comps, reps, runs] = await Promise.all([
         api.getDashboard(),
         api.listCompanies(),
         api.listReports(),
+        api.listAnalyses(),
       ]);
       setStats(dash);
       setCompanies(comps);
       setReports(reps);
+      setAnalyses(runs);
     } catch (e) {
       setApiError(e instanceof Error ? e.message : 'Unable to reach FastAPI backend.');
     }
@@ -131,8 +134,21 @@ export default function App() {
             onSelectAnalysis={handleSelectAnalysis}
           />
         )}
-        {activeTab === 'analysis' && <CompanyAnalysisPage analysis={selectedAnalysis} />}
-        {activeTab === 'comparison' && <ForensicComparisonPage analysis={selectedAnalysis} />}
+        {activeTab === 'analysis' && (
+          <CompanyAnalysisPage
+            analysis={selectedAnalysis}
+            companies={companies}
+            allAnalyses={analyses}
+            onRefresh={refreshAll}
+            onSelectAnalysis={handleSelectAnalysis}
+          />
+        )}
+        {activeTab === 'comparison' && (
+          <ForensicComparisonPage
+            analysis={selectedAnalysis}
+            onAnalysisUpdated={(updated) => setSelectedAnalysis(updated)}
+          />
+        )}
         {activeTab === 'evidence' && <EvidenceViewerPage analysis={selectedAnalysis} />}
         {activeTab === 'backtesting' && <BacktestingPage />}
       </main>

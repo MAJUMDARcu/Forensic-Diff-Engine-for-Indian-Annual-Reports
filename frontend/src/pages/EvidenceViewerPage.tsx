@@ -150,10 +150,22 @@ export function EvidenceViewerPage({ analysis }: { analysis: AnalysisDetail | nu
               <div>
                 <span className="font-semibold text-slate-300">Why It Matters: </span>
                 <span className="text-slate-400">{flag.change_explanation}</span>
+                {flag.financial_relevance && (
+                  <div className="mt-1">
+                    <span className="font-semibold text-sky-300">Financial Relevance: </span>
+                    <span className="text-slate-300">{flag.financial_relevance}</span>
+                  </div>
+                )}
                 <div className="mt-1">
                   <span className="font-semibold text-slate-300">Score Rationale: </span>
                   <span className="text-slate-400">{flag.score_reason}</span>
                 </div>
+                {flag.recommended_verification && (
+                  <div className="mt-1 rounded border border-sky-500/20 bg-sky-500/5 px-2 py-1 text-sky-200">
+                    <span className="font-semibold">Analyst Verification: </span>
+                    {flag.recommended_verification}
+                  </div>
+                )}
               </div>
               <div className="rounded border border-slate-800/90 bg-slate-950/40 p-2.5">
                 <div className="font-semibold text-slate-300">Potential Alternative (Non-Fraud) Explanations:</div>

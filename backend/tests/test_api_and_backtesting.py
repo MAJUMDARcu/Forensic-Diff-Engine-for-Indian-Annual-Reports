@@ -46,6 +46,46 @@ def test_health_and_pdf_security_validation(isolated_env):
         files={"file": ("dup.pdf", pdf_bytes, "application/pdf")},
     )
     assert dup_upload.status_code == 409
+    dup_detail = dup_upload.json()["detail"]
+    assert dup_detail["code"] == "DUPLICATE_PDF"
+    assert dup_detail["existing_report_id"] == ok_upload.json()["id"]
+    assert dup_detail["existing_company_id"] == comp_id
+
+    # Reassign report to another company and reuse it in a comparison without re-uploading
+    other_comp = client.post(
+        "/api/v1/companies",
+        json={"name": "Horizon Housing Finance Ltd.", "sector": "Housing Finance"},
+    )
+    assert other_comp.status_code == 201
+    other_id = other_comp.json()["id"]
+
+    # Reassigning to an entity whose name isn't matched when Horizon IS in the PDF works cleanly:
+    reassign = client.patch(
+        f"/api/v1/reports/{ok_upload.json()['id']}/company",
+        json={"company_id": other_id},
+    )
+    assert reassign.status_code == 200
+    assert reassign.json()["company_id"] == other_id
+
+    # Upload second year for Horizon and compare by reusing the reassigned report ID
+    curr_bytes = paths["stressed_curr"].read_bytes()
+    curr_upload = client.post(
+        "/api/v1/reports/upload",
+        data={"company_id": str(other_id), "fiscal_year": "FY 2018-19"},
+        files={"file": ("horizon_fy19.pdf", curr_bytes, "application/pdf")},
+    )
+    assert curr_upload.status_code == 201
+
+    reused_cmp = client.post(
+        "/api/v1/analyses/compare",
+        json={
+            "company_id": other_id,
+            "previous_report_id": ok_upload.json()["id"],
+            "current_report_id": curr_upload.json()["id"],
+        },
+    )
+    assert reused_cmp.status_code == 201
+    assert reused_cmp.json()["overall_score"] >= 45.0
 
 
 def test_seed_demo_and_compare_end_to_end(isolated_env):
@@ -85,6 +125,25 @@ def test_seed_demo_and_compare_end_to_end(isolated_env):
     rep_detail = client.get(f"/api/v1/reports/{stressed['current_report_id']}")
     assert rep_detail.status_code == 200
     assert len(rep_detail.json()["sections"]) >= 7
+
+    # Evidence Viewer: verify page image rendering & auditable analyst correction endpoint
+    assert len(stressed["line_items"]) > 0
+    li = stressed["line_items"][0]
+    rep_id = stressed["previous_report_id"] if li["fiscal_year"] == stressed["previous_fiscal_year"] else stressed["current_report_id"]
+    img_res = client.get(f"/api/v1/reports/{rep_id}/pages/{li['pdf_page_number']}/image?x0=50&y0=50&x1=200&y1=80")
+    assert img_res.status_code == 200
+    assert img_res.headers["content-type"] == "image/png"
+    assert img_res.content[:4] == b"\x89PNG"
+
+    corr_res = client.patch(
+        f"/api/v1/line-items/{li['id']}/correct",
+        json={"adjusted_amount_crores": 1234.56, "analyst_note": "Manual verification against original filing page"},
+    )
+    assert corr_res.status_code == 200
+    corr_data = corr_res.json()
+    assert corr_data["normalized_amount_crores"] == li["normalized_amount_crores"]  # Original immutable
+    assert corr_data["analyst_adjusted_amount_crores"] == 1234.56
+    assert len(corr_data["correction_history_json"]) == 1
 
     # Cross-company comparison must be rejected
     bad_cmp = client.post(

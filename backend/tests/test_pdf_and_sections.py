@@ -85,3 +85,29 @@ def test_toc_page_ignored_by_section_classifier():
     aud = [s for s in sections if s.section_type == "independent_auditors_report"]
     assert len(aud) == 1
     assert aud[0].start_page == 45
+
+
+def test_newline_toc_page_ignored_by_section_classifier():
+    from app.services.pdf_extractor import PageExtraction
+
+    newline_toc = PageExtraction(
+        page_number=4,
+        text=(
+            "1\nContents\nLetter from the Chairman\n02\nCorporate Information\n05\n"
+            "Management Discussion and Analysis\n49\nReport on Corporate Governance\n53\n"
+            "Auditors' Report\n81\nBalance Sheet\n88\nStatement of Profit and Loss\n89\n"
+            "Cash Flow Statement\n90\nNotes to the Financial Statements\n93\n"
+        ),
+        char_count=260,
+        extraction_quality=0.98,
+    )
+    mda_page = PageExtraction(
+        page_number=52,
+        text="Management Discussion and Analysis\nIndian aviation passenger growth remained strong.",
+        char_count=110,
+        extraction_quality=0.98,
+    )
+    sections = classify_sections([newline_toc, mda_page])
+    assert len(sections) == 1
+    assert sections[0].section_type == "md_and_a"
+    assert sections[0].start_page == 52

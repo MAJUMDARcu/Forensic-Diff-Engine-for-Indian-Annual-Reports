@@ -71,7 +71,13 @@ def _extract_contingent_metric(section: IdentifiedSection | None, pat: re.Patter
         if pat.search(item.text):
             if ESCALATION_RE.search(item.text):
                 escalated = True
-            for m in NUM_RE.finditer(item.text):
+            sanitized_for_nums = re.sub(
+                r"\b(?:note\s+(?:no\.?\s*)?\d+|ind\s+as\s+\d+|\d{1,2}\s+(?:jan|feb|mar|march|apr|april|may|jun|june|jul|july|aug|sep|oct|nov|dec)\w*\s*\d{2,4})\b",
+                " ",
+                item.text,
+                flags=re.I,
+            )
+            for m in NUM_RE.finditer(sanitized_for_nums):
                 raw = m.group(1).replace(",", "")
                 try:
                     val = float(raw)

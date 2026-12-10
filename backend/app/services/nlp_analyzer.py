@@ -84,14 +84,41 @@ RISK_LEXICONS: dict[str, tuple[str, float, list[re.Pattern[str]]]] = {
         18.0,
         [
             re.compile(r"\binternal\s+(?:financial\s+)?control\s+(?:weakness|deficienc|lapse)\b", re.I),
-            re.compile(r"\bresignation\s+of\s+(?:auditor|independent\s+director|cfo|chief\s+financial\s+officer)\b", re.I),
-            re.compile(r"\bwhistle[- ]?blower\b", re.I),
+            re.compile(r"\bresignation\s+of\s+(?:auditor|statutory\s+auditor|independent\s+director|cfo|chief\s+financial\s+officer|key\s+managerial\s+personnel)\b", re.I),
+            re.compile(r"\badt[- ]?3\b.*\bresignation\b|\bwhistle[- ]?blower\b", re.I),
+        ],
+    ),
+    "liquidity_refinancing": (
+        "Liquidity Strain & Debt Refinancing Risk",
+        20.0,
+        [
+            re.compile(r"\brefinancing\s+(?:risk|challenge|uncertainty|pressure)\b", re.I),
+            re.compile(r"\brollover\s+(?:risk|of\s+(?:commercial\s+paper|short[- ]term\s+debt|ncds?))\b", re.I),
+            re.compile(r"\bunutili[sz]ed\s+(?:credit\s+lines?|working\s+capital)\s+(?:exhausted|insufficient|frozen|recalled)\b", re.I),
+        ],
+    ),
+    "asset_impairment": (
+        "Asset, Goodwill & Investment Impairment",
+        18.0,
+        [
+            re.compile(r"\bimpairment\s+(?:loss|charge|write[- ]?down)\s+(?:of|on)\s+(?:goodwill|intangible|property|investment|subsidiary|assets)\b", re.I),
+            re.compile(r"\bwrite[- ]?off\s+of\s+(?:bad\s+debts|advances|inter[- ]corporate|investments)\b", re.I),
+        ],
+    ),
+    "capital_adequacy_solvency": (
+        "Regulatory Capital Adequacy / Solvency Ratio Stress",
+        22.0,
+        [
+            re.compile(r"\b(?:crar|capital\s+to\s+risk[- ]weighted\s+assets|tier[- ]?1\s+capital|solvency\s+ratio)\b.*\b(?:below|breach|declined|deficit|minimum\s+regulatory|prompt\s+corrective\s+action)\b", re.I),
+            re.compile(r"\b(?:usfda\s+(?:warning\s+letter|import\s+alert|official\s+action\s+indicated)|rera\s+(?:penalty|order|non[- ]compliance))\b", re.I),
         ],
     ),
 }
 
 BENIGN_NEGATION_RE = re.compile(
-    r"\b(?:no\s+defaults?|zero\s+defaults?|no\s+delay|no\s+regulatory\s+action|no\s+forensic|no\s+material\s+uncertainty|comfortable\s+liquidity)\b",
+    r"\b(?:no\s+defaults?|zero\s+defaults?|no\s+delay|no\s+regulatory\s+action|no\s+forensic|no\s+material\s+uncertainty|comfortable\s+liquidity|"
+    r"no\s+whistle[- ]?blower\s+complaint|complied\s+with\s+(?:all\s+)?applicable\s+(?:crar|solvency|regulatory)|"
+    r"in\s+the\s+ordinary\s+course\s+of\s+business\s+and\s+(?:at\s+)?arm['’]?s\s+length)\b",
     re.I,
 )
 
@@ -99,12 +126,26 @@ _EMBEDDER_CACHE: dict[str, object | None] = {"model": None, "attempted": False}
 
 
 def _get_sentence_embedder():
-    """Lazily load SentenceTransformer if enabled and locally cached/available."""
+    """Lazily load SentenceTransformer only if already cached locally; otherwise use TF-IDF immediately."""
     if not settings.enable_dense_embeddings:
         return None
     if _EMBEDDER_CACHE["attempted"]:
         return _EMBEDDER_CACHE["model"]
     _EMBEDDER_CACHE["attempted"] = True
+
+    from pathlib import Path
+    import os
+
+    hf_home = Path(os.environ.get("HF_HOME", str(Path.home() / ".cache" / "huggingface")))
+    model_slug = settings.sentence_transformer_model
+    if "/" not in model_slug:
+        model_slug = f"sentence-transformers/{model_slug}"
+    cache_dir_name = "models--" + model_slug.replace("/", "--")
+    if not (hf_home / "hub" / cache_dir_name).exists():
+        logger.info("Local cache for %s not found; using fast TF-IDF cosine similarity.", model_slug)
+        _EMBEDDER_CACHE["model"] = None
+        return None
+
     try:
         from sentence_transformers import SentenceTransformer
 

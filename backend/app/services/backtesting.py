@@ -1,13 +1,15 @@
 """Historical Backtesting, Chronological Validation, Peer Benchmarking, and Ablation Evaluation."""
 
-from dataclasses import dataclass, asdict
-from datetime import datetime
-from pathlib import Path
+from dataclasses import dataclass
+from time import perf_counter
 import numpy as np
 from sklearn.ensemble import IsolationForest
 from sklearn.metrics import precision_score, recall_score, f1_score, roc_auc_score
+from sqlalchemy import select
 
 from app.core.config import settings
+from app.database import session as db_session
+from app.models.db_models import AnalysisRun, AnnualReport, Company, FinancialLineItem, FinancialMetric
 from app.services.pdf_extractor import extract_pdf_document
 from app.services.section_classifier import classify_sections
 from app.services.scoring_engine import run_forensic_comparison
@@ -21,6 +23,7 @@ class HistoricalObservationSpec:
     sector: str
     is_distressed: bool
     distress_category: str  # financial_distress | governance_failure | accounting_irregularity | healthy_peer
+    detection_window: str  # pre_distress | post_distress_confirmation | healthy_peer
     comparison_pair: str
     publication_date: str
     event_date: str | None
@@ -43,6 +46,7 @@ HISTORICAL_CASES_SPEC: list[HistoricalObservationSpec] = [
         sector="Infrastructure / NBFC",
         is_distressed=True,
         distress_category="governance_failure",
+        detection_window="pre_distress",
         comparison_pair="FY 2016-17 vs FY 2017-18",
         publication_date="2018-08-20",
         event_date="2018-09-04",
@@ -59,6 +63,7 @@ HISTORICAL_CASES_SPEC: list[HistoricalObservationSpec] = [
         sector="Housing Finance",
         is_distressed=True,
         distress_category="governance_failure",
+        detection_window="pre_distress",
         comparison_pair="FY 2016-17 vs FY 2017-18",
         publication_date="2018-07-15",
         event_date="2019-06-04",
@@ -75,6 +80,7 @@ HISTORICAL_CASES_SPEC: list[HistoricalObservationSpec] = [
         sector="Commercial Aviation",
         is_distressed=True,
         distress_category="financial_distress",
+        detection_window="pre_distress",
         comparison_pair="FY 2016-17 vs FY 2017-18",
         publication_date="2018-08-10",
         event_date="2019-04-17",
@@ -91,6 +97,7 @@ HISTORICAL_CASES_SPEC: list[HistoricalObservationSpec] = [
         sector="Diversified NBFC",
         is_distressed=True,
         distress_category="financial_distress",
+        detection_window="pre_distress",
         comparison_pair="FY 2017-18 vs FY 2018-19",
         publication_date="2019-08-14",
         event_date="2019-09-20",
@@ -108,6 +115,7 @@ HISTORICAL_CASES_SPEC: list[HistoricalObservationSpec] = [
         sector="Housing Finance",
         is_distressed=False,
         distress_category="healthy_peer",
+        detection_window="healthy_peer",
         comparison_pair="FY 2016-17 vs FY 2017-18",
         publication_date="2018-07-20",
         event_date=None,
@@ -124,6 +132,7 @@ HISTORICAL_CASES_SPEC: list[HistoricalObservationSpec] = [
         sector="Housing Finance",
         is_distressed=False,
         distress_category="healthy_peer",
+        detection_window="healthy_peer",
         comparison_pair="FY 2016-17 vs FY 2017-18",
         publication_date="2018-07-10",
         event_date=None,
@@ -140,6 +149,7 @@ HISTORICAL_CASES_SPEC: list[HistoricalObservationSpec] = [
         sector="Commercial Aviation",
         is_distressed=False,
         distress_category="healthy_peer",
+        detection_window="healthy_peer",
         comparison_pair="FY 2016-17 vs FY 2017-18",
         publication_date="2018-08-05",
         event_date=None,
@@ -156,6 +166,7 @@ HISTORICAL_CASES_SPEC: list[HistoricalObservationSpec] = [
         sector="Diversified NBFC",
         is_distressed=False,
         distress_category="healthy_peer",
+        detection_window="healthy_peer",
         comparison_pair="FY 2017-18 vs FY 2018-19",
         publication_date="2019-07-18",
         event_date=None,
@@ -172,6 +183,7 @@ HISTORICAL_CASES_SPEC: list[HistoricalObservationSpec] = [
         sector="Diversified NBFC",
         is_distressed=False,
         distress_category="healthy_peer",
+        detection_window="healthy_peer",
         comparison_pair="FY 2017-18 vs FY 2018-19",
         publication_date="2019-07-24",
         event_date=None,
@@ -188,6 +200,7 @@ HISTORICAL_CASES_SPEC: list[HistoricalObservationSpec] = [
         sector="Infrastructure / NBFC",
         is_distressed=False,
         distress_category="healthy_peer",
+        detection_window="healthy_peer",
         comparison_pair="FY 2016-17 vs FY 2017-18",
         publication_date="2018-08-12",
         event_date=None,
@@ -224,13 +237,171 @@ def _evaluate_binary_metrics(y_true: list[int], scores: list[float], threshold: 
     }
 
 
+def _evaluate_authentic_db_cases() -> tuple[list[dict], dict]:
+    """Inspect real non-demo AnalysisRuns and synthetic demo runs in SQLite without re-running slow OCR."""
+    authentic_cases: list[dict] = []
+    synthetic_cases: list[dict] = []
+    ground_truth_checks: list[dict] = []
+
+    try:
+        with db_session.SessionLocal() as db:
+            runs = list(db.scalars(select(AnalysisRun).order_by(AnalysisRun.id.desc())).all())
+            seen_authentic_pairs: set[tuple[int, int, int]] = set()
+            seen_demo_pairs: set[tuple[int, int, int]] = set()
+
+            for run in runs:
+                prev_r = db.get(AnnualReport, run.previous_report_id)
+                curr_r = db.get(AnnualReport, run.current_report_id)
+                comp = db.get(Company, run.company_id)
+                if not prev_r or not curr_r or not comp:
+                    continue
+
+                is_demo = bool(prev_r.is_demo_sample or curr_r.is_demo_sample)
+                pair_key = (run.company_id, run.previous_report_id, run.current_report_id)
+                if is_demo:
+                    if pair_key in seen_demo_pairs:
+                        continue
+                    seen_demo_pairs.add(pair_key)
+                    synthetic_cases.append(
+                        {
+                            "analysis_id": run.id,
+                            "company": comp.name,
+                            "sector": run.sector_profile_used or comp.sector,
+                            "comparison_pair": f"{prev_r.fiscal_year} vs {curr_r.fiscal_year}",
+                            "overall_score": round(float(run.overall_score), 2),
+                            "risk_band": run.risk_band,
+                            "financial_data_coverage": round(float(run.financial_data_coverage), 3),
+                            "financial_extraction_confidence": round(float(run.financial_extraction_confidence), 3),
+                            "data_source": "synthetic_demo",
+                            "detection_window": "synthetic_benchmark",
+                        }
+                    )
+                    continue
+
+                if pair_key in seen_authentic_pairs:
+                    continue
+                seen_authentic_pairs.add(pair_key)
+
+                # Evaluate verified Jet Airways FY 2017-18 vs FY 2018-19 metrics if this is Jet Airways
+                ratio_matches = 0
+                ratio_total = 0
+                extraction_matches = 0
+                extraction_total = 0
+                if "jet airways" in comp.name.lower() and "2018" in curr_r.fiscal_year:
+                    metrics = list(
+                        db.scalars(
+                            select(FinancialMetric).where(FinancialMetric.analysis_run_id == run.id)
+                        ).all()
+                    )
+                    by_name = {m.metric_name: m for m in metrics}
+                    expected_ratios = [
+                        ("Operating Cash Flow", "prev", 1697.64, 20.0),
+                        ("Net Profit Margin", "prev", -3.30, 0.25),
+                        ("Interest Coverage Ratio", "prev", 0.09, 0.05),
+                        ("Receivables Turnover", "prev", 17.82, 0.50),
+                        ("Current Ratio", "prev", 0.50, 0.03),
+                        ("Operating Cash Flow", "curr", 1833.83, 20.0),
+                        ("Net Profit Margin", "curr", -24.01, 0.25),
+                        ("Interest Coverage Ratio", "curr", -4.64, 0.15),
+                        ("Receivables Turnover", "curr", 27.18, 0.50),
+                        ("Current Ratio", "curr", 0.27, 0.03),
+                    ]
+                    for m_name, side, target, tol in expected_ratios:
+                        row = by_name.get(m_name)
+                        val = (row.previous_value if side == "prev" else row.current_value) if row else None
+                        ratio_total += 1
+                        ok = val is not None and abs(float(val) - target) <= tol
+                        if ok:
+                            ratio_matches += 1
+                        ground_truth_checks.append(
+                            {
+                                "metric": f"{m_name} ({side})",
+                                "expected": target,
+                                "observed": round(float(val), 2) if val is not None else None,
+                                "passed": ok,
+                            }
+                        )
+
+                    line_items = list(
+                        db.scalars(
+                            select(FinancialLineItem).where(FinancialLineItem.analysis_run_id == run.id)
+                        ).all()
+                    )
+                    curr_items = {
+                        li.canonical_field: li
+                        for li in line_items
+                        if li.fiscal_year == curr_r.fiscal_year
+                    }
+                    expected_items = [
+                        ("shareholders_equity", -12695.39, 5.0),
+                        ("operating_cash_flow", 1833.83, 20.0),
+                    ]
+                    for field_key, target, tol in expected_items:
+                        li = curr_items.get(field_key)
+                        obs = li.normalized_amount_crores if li else None
+                        extraction_total += 1
+                        if obs is not None and abs(float(obs) - target) <= tol:
+                            extraction_matches += 1
+
+                # Jet Airways FY 2018-19 report was published Aug 2019 AFTER Apr 2019 grounding -> post_distress_confirmation
+                is_jet_fy19 = "jet airways" in comp.name.lower() and "2018-19" in curr_r.fiscal_year
+                authentic_cases.append(
+                    {
+                        "analysis_id": run.id,
+                        "company": comp.name,
+                        "sector": run.sector_profile_used or comp.sector,
+                        "comparison_pair": f"{prev_r.fiscal_year} vs {curr_r.fiscal_year}",
+                        "event_date": comp.distress_event_date or ("2019-04-17" if is_jet_fy19 else None),
+                        "detection_window": "post_distress_confirmation" if is_jet_fy19 else "authentic_monitoring",
+                        "data_source": "authentic_pdf",
+                        "overall_score": round(float(run.overall_score), 2),
+                        "risk_band": run.risk_band,
+                        "financial_data_coverage": round(float(run.financial_data_coverage), 3),
+                        "financial_extraction_confidence": round(float(run.financial_extraction_confidence), 3),
+                        "extraction_accuracy": round(extraction_matches / extraction_total, 3) if extraction_total else None,
+                        "ratio_calculation_accuracy": round(ratio_matches / ratio_total, 3) if ratio_total else None,
+                        "ground_truth_checks": ground_truth_checks if is_jet_fy19 else [],
+                        "notes": (
+                            "Authentic stored annual reports (#23 vs #24). Classified strictly as post-distress confirmation "
+                            "(grounded Apr 2019 before FY 2018-19 AGM publication) and excluded from pre-distress lead-time claims."
+                            if is_jet_fy19
+                            else "Authentic corporate annual report pair analyzed in database."
+                        ),
+                    }
+                )
+    except Exception:
+        # DB may not be initialized in pure unit test contexts
+        pass
+
+    benchmark_summary = {
+        "authentic_runs_count": len(authentic_cases),
+        "synthetic_runs_count": len(synthetic_cases),
+        "avg_authentic_coverage": round(
+            sum(c["financial_data_coverage"] for c in authentic_cases) / len(authentic_cases), 3
+        )
+        if authentic_cases
+        else None,
+        "verified_ratio_accuracy": next(
+            (c["ratio_calculation_accuracy"] for c in authentic_cases if c.get("ratio_calculation_accuracy") is not None),
+            None,
+        ),
+        "verified_extraction_accuracy": next(
+            (c["extraction_accuracy"] for c in authentic_cases if c.get("extraction_accuracy") is not None),
+            None,
+        ),
+    }
+    return authentic_cases, {"synthetic_runs": synthetic_cases, "summary": benchmark_summary}
+
+
 def run_historical_backtest() -> dict:
     """Execute chronological Leave-One-Company-Out (LOCO) backtest across historical cases and peers.
 
     Automatically uses authentic full PDFs from `data/historical_cases/` or `data/peer_companies/`
     when present on disk; otherwise falls back to documented structural benchmark vectors and
     clearly labels the data source mode (`authentic_pdf` vs `documented_benchmark_excerpt`).
+    Separates pre-distress early-warning evaluation from post-distress confirmation and synthetic demos.
     """
+    t0 = perf_counter()
     n = len(HISTORICAL_CASES_SPEC)
     X_ratios = np.array([spec.ratio_delta_vector for spec in HISTORICAL_CASES_SPEC], dtype=float)
     y_true = [1 if spec.is_distressed else 0 for spec in HISTORICAL_CASES_SPEC]
@@ -242,10 +413,12 @@ def run_historical_backtest() -> dict:
     combined_scores: list[float] = []
 
     for idx, spec in enumerate(HISTORICAL_CASES_SPEC):
+        case_t0 = perf_counter()
         prev_pdf = settings.data_dir / spec.prev_pdf_rel if spec.prev_pdf_rel else None
         curr_pdf = settings.data_dir / spec.curr_pdf_rel if spec.curr_pdf_rel else None
         has_real_pdfs = bool(prev_pdf and curr_pdf and prev_pdf.exists() and curr_pdf.exists())
 
+        coverage: float | None = None
         if has_real_pdfs:
             prev_ext = extract_pdf_document(prev_pdf)
             curr_ext = extract_pdf_document(curr_pdf)
@@ -258,8 +431,13 @@ def run_historical_backtest() -> dict:
                 curr_ext.extraction_quality_score,
                 prev_ext.statement_scope,
                 curr_ext.statement_scope,
+                sector_name=spec.sector,
+                prev_pdf_path=prev_pdf,
+                curr_pdf_path=curr_pdf,
+                company_name=spec.company,
             )
             cat = assessment.category_scores
+            coverage = assessment.financial_data_coverage
             data_source = "authentic_pdf"
         else:
             cat = spec.category_vector
@@ -304,12 +482,15 @@ def run_historical_backtest() -> dict:
                 "sector": spec.sector,
                 "is_distressed": spec.is_distressed,
                 "distress_category": spec.distress_category,
+                "detection_window": spec.detection_window,
                 "comparison_pair": spec.comparison_pair,
                 "publication_date": spec.publication_date,
                 "event_date": spec.event_date,
                 "lead_time_months": spec.lead_time_months,
                 "peer_group": spec.peer_group,
                 "data_source": data_source,
+                "extraction_coverage": coverage,
+                "processing_latency_ms": round((perf_counter() - case_t0) * 1000.0, 2),
                 "category_scores": cat,
                 "rule_based_score": rule_score,
                 "nlp_based_score": nlp_score,
@@ -332,18 +513,25 @@ def run_historical_backtest() -> dict:
 
     false_positives = [c for c in case_results if (not c["is_distressed"]) and c["flagged_at_40"]]
     false_negatives = [c for c in case_results if c["is_distressed"] and (not c["flagged_at_40"])]
+    authentic_cases, extra_summary = _evaluate_authentic_db_cases()
 
     return {
         "sample_size": n,
         "distressed_count": sum(y_true),
         "healthy_peer_count": n - sum(y_true),
+        "authentic_pdf_count": sum(1 for c in case_results if c["data_source"] == "authentic_pdf") + len(authentic_cases),
+        "excerpt_benchmark_count": sum(1 for c in case_results if c["data_source"] != "authentic_pdf"),
         "average_lead_time_months": avg_lead_time,
-        "validation_protocol": "Chronological publication-date anchoring with Leave-One-Company-Out (LOCO) IsolationForest fitting; post-crisis recast statements excluded.",
+        "processing_latency_ms": round((perf_counter() - t0) * 1000.0, 2),
+        "validation_protocol": "Chronological publication-date anchoring with Leave-One-Company-Out (LOCO) IsolationForest fitting; post-distress confirmation runs and synthetic demos reported separately from pre-distress early-warning metrics.",
         "statistical_caveat": (
             f"Sample size is small (N={sum(y_true)} distressed cases vs {n - sum(y_true)} healthy peer cases). "
             "Precision, Recall, F1, and ROC-AUC are exploratory case-study metrics and do not establish population-level statistical generalization."
         ),
         "cases": case_results,
+        "authentic_real_world_cases": authentic_cases,
+        "synthetic_demo_cases": extra_summary["synthetic_runs"],
+        "extraction_benchmark_summary": extra_summary["summary"],
         "model_ablation": model_ablation,
         "false_positives": false_positives,
         "false_negatives": false_negatives,

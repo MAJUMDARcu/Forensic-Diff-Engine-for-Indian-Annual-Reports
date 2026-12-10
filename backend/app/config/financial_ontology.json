@@ -1,0 +1,362 @@
+{
+  "version": "1.1.0",
+  "schema": "indian_corporate_financial_ontology_v1",
+  "concepts": [
+    {
+      "canonical_field": "non_current_assets",
+      "statement_types": ["balance_sheet"],
+      "hierarchy_role": "total",
+      "valid_contexts": ["*"],
+      "include_patterns": ["\\btota[il1]\\s+non[- ]current\\s+assets\\b", "\\bsub[- ]total\\s+non[- ]current\\s+assets\\b"],
+      "exclude_patterns": [],
+      "semantic_exemplars": ["total non-current assets", "fixed assets and non-current investments total"]
+    },
+    {
+      "canonical_field": "current_assets",
+      "statement_types": ["balance_sheet"],
+      "hierarchy_role": "total",
+      "valid_contexts": ["*"],
+      "include_patterns": [
+        "\\btota[il1]\\s+current\\s+assets\\b",
+        "\\bsub[- ]total\\s+current\\s+assets\\b",
+        "\\btotal\\s+financial\\s+assets\\b"
+      ],
+      "exclude_patterns": ["non[- ]current"],
+      "semantic_exemplars": ["total current assets", "sum of current assets", "total financial assets"]
+    },
+    {
+      "canonical_field": "total_assets",
+      "statement_types": ["balance_sheet"],
+      "hierarchy_role": "grand_total",
+      "valid_contexts": ["*"],
+      "include_patterns": [
+        "^tota[il1]\\s+assets$",
+        "^total\\s+assets\\s+\\(",
+        "\\btotal\\s+assets\\s*(?:-|\\(|=|$)"
+      ],
+      "exclude_patterns": ["current\\s+assets", "non[- ]current", "tax\\s+assets", "financial\\s+assets", "other\\s+"],
+      "semantic_exemplars": ["total assets", "grand total of assets"]
+    },
+    {
+      "canonical_field": "non_current_liabilities",
+      "statement_types": ["balance_sheet"],
+      "hierarchy_role": "total",
+      "valid_contexts": ["*"],
+      "include_patterns": [
+        "\\btota[il1]\\s+non[- ]current\\s+l[il1]{1,3}ab[il1]{2,4}[tl][a-z]*",
+        "\\bsub[- ]total\\s+non[- ]current\\s+l[il1]{1,3}ab[il1]{2,4}[tl][a-z]*"
+      ],
+      "exclude_patterns": [],
+      "semantic_exemplars": ["total non-current liabilities", "long term liabilities total"]
+    },
+    {
+      "canonical_field": "current_liabilities",
+      "statement_types": ["balance_sheet"],
+      "hierarchy_role": "total",
+      "valid_contexts": ["*"],
+      "include_patterns": [
+        "\\btota[il1]\\s+current\\s+l[il1]{1,3}ab[il1]{2,4}[tl][a-z]*",
+        "\\bsub[- ]total\\s+current\\s+l[il1]{1,3}ab[il1]{2,4}[tl][a-z]*",
+        "\\btotal\\s+financial\\s+liabilities\\b"
+      ],
+      "exclude_patterns": ["non[- ]current"],
+      "semantic_exemplars": ["total current liabilities", "short term liabilities and provisions total", "total financial liabilities"]
+    },
+    {
+      "canonical_field": "total_liabilities",
+      "statement_types": ["balance_sheet"],
+      "hierarchy_role": "grand_total",
+      "valid_contexts": ["*"],
+      "include_patterns": [
+        "\\btota[il1]\\s+l[il1]{1,3}ab[il1]{2,4}[tl][a-z]*",
+        "\\btotal\\s+capital\\s+and\\s+liabilities\\b"
+      ],
+      "exclude_patterns": ["equity", "non[- ]current", "current\\s+liab", "tax\\s+liab", "financial\\s+liab", "contingent"],
+      "semantic_exemplars": ["total liabilities", "total outside liabilities", "total capital and liabilities"]
+    },
+    {
+      "canonical_field": "shareholders_equity",
+      "statement_types": ["balance_sheet"],
+      "hierarchy_role": "total",
+      "valid_contexts": ["*"],
+      "include_patterns": [
+        "\\btota[il1]\\s+(?:shareholders['’]?\\s+|stockholders['’]?\\s+)?equity\\b",
+        "\\bshareholders['’]?\\s+funds\\b",
+        "\\btotal\\s+shareholders['’]?\\s+funds\\b",
+        "\\bnet\\s+worth\\b",
+        "\\bequity\\s+attributable\\s+to\\s+(?:owners|shareholders|equity\\s+holders)\\b",
+        "\\bcapital\\s+and\\s+reserves\\b"
+      ],
+      "exclude_patterns": ["liab", "non[- ]controlling", "before"],
+      "semantic_exemplars": ["total equity attributable to equity holders of the parent", "total shareholders equity and reserves", "total stockholders equity"]
+    },
+    {
+      "canonical_field": "total_debt",
+      "statement_types": ["balance_sheet"],
+      "hierarchy_role": "total",
+      "valid_contexts": ["*"],
+      "include_patterns": [
+        "\\btota[il1]\\s+borrowings\\b",
+        "\\btotal\\s+debt\\s+obligations?\\b",
+        "\\btotal\\s+debt\\b"
+      ],
+      "exclude_patterns": ["bad", "doubtful", "service", "equity"],
+      "semantic_exemplars": ["total debt borrowings and lease obligations", "aggregate borrowings"]
+    },
+    {
+      "canonical_field": "inventory",
+      "statement_types": ["balance_sheet"],
+      "hierarchy_role": "component",
+      "valid_contexts": ["current_assets", ""],
+      "include_patterns": ["\\binventor(?:y|ies)\\b", "\\bstock[- ]in[- ]trade\\b"],
+      "exclude_patterns": ["scrap", "written", "change"],
+      "semantic_exemplars": ["inventories raw materials work in progress and finished goods"]
+    },
+    {
+      "canonical_field": "receivables",
+      "statement_types": ["balance_sheet"],
+      "hierarchy_role": "component",
+      "valid_contexts": ["current_assets", "financial_assets", ""],
+      "include_patterns": [
+        "\\btrade\\s+rec[eic1l]{2,4}v",
+        "^receivables$",
+        "\\btrade\\s+and\\s+other\\s+receivables\\b",
+        "\\bsundry\\s+debtors\\b"
+      ],
+      "exclude_patterns": ["other\\s+receiv", "non[- ]current", "doubtful", "impairment"],
+      "semantic_exemplars": ["trade receivables billed debtors", "amounts due from customers trade debtors"]
+    },
+    {
+      "canonical_field": "cash_and_equivalents",
+      "statement_types": ["balance_sheet"],
+      "hierarchy_role": "component",
+      "valid_contexts": ["current_assets", "financial_assets", ""],
+      "include_patterns": [
+        "\\bcash\\s+and\\s+cash\\s+equivalents\\b",
+        "\\bcash\\s+and\\s+bank\\s+balances\\b",
+        "\\bcash\\s+and\\s+balances\\s+with\\s+(?:rbi|reserve\\s+bank)\\b"
+      ],
+      "exclude_patterns": ["other\\s+bank", "other\\s+than"],
+      "semantic_exemplars": ["cash on hand and balances with banks cash equivalents"]
+    },
+    {
+      "canonical_field": "loans_advances",
+      "statement_types": ["balance_sheet"],
+      "hierarchy_role": "component",
+      "valid_contexts": ["current_assets", "financial_assets", ""],
+      "include_patterns": ["^loans$", "\\badvances\\b", "\\bloans\\s+and\\s+advances\\b"],
+      "exclude_patterns": ["employees", "borrowings", "doubtful"],
+      "semantic_exemplars": ["loans and advances portfolio", "short term loans and advances"]
+    },
+    {
+      "canonical_field": "non_current_borrowings",
+      "statement_types": ["balance_sheet"],
+      "hierarchy_role": "component",
+      "valid_contexts": ["*"],
+      "include_patterns": [
+        "\\b(?:long[- ]term|non[- ]current)\\s+(?:borrowings|debt|financial\\s+borrowings)\\b",
+        "\\bborrowings\\s*\\(other\\s+than\\s+debt\\s+securities\\)"
+      ],
+      "exclude_patterns": ["maturities", "interest\\s+accrued"],
+      "semantic_exemplars": ["long term secured and unsecured borrowings", "borrowings other than debt securities"]
+    },
+    {
+      "canonical_field": "debt_securities",
+      "statement_types": ["balance_sheet"],
+      "hierarchy_role": "component",
+      "valid_contexts": ["*"],
+      "include_patterns": ["^debt\\s+securities$", "\\bdebt\\s+securities\\b", "\\bnon[- ]convertible\\s+debentures\\b"],
+      "exclude_patterns": ["other\\s+than\\s+debt\\s+securities"],
+      "semantic_exemplars": ["debt securities debentures and bonds issued"]
+    },
+    {
+      "canonical_field": "subordinated_liabilities",
+      "statement_types": ["balance_sheet"],
+      "hierarchy_role": "component",
+      "valid_contexts": ["*"],
+      "include_patterns": ["\\bsubordinated\\s+(?:liabilities|debt)\\b"],
+      "exclude_patterns": [],
+      "semantic_exemplars": ["subordinated tier ii debt liabilities"]
+    },
+    {
+      "canonical_field": "current_borrowings",
+      "statement_types": ["balance_sheet"],
+      "hierarchy_role": "component",
+      "valid_contexts": ["*"],
+      "include_patterns": [
+        "\\bshort[- ]term\\s+(?:borrowings|debt)\\b",
+        "\\bworking\\s+capital\\s+(?:loans|borrowings|demand)\\b"
+      ],
+      "exclude_patterns": ["maturities"],
+      "semantic_exemplars": ["short term borrowings working capital cash credit"]
+    },
+    {
+      "canonical_field": "borrowings_unsplit",
+      "statement_types": ["balance_sheet"],
+      "hierarchy_role": "component",
+      "valid_contexts": ["non_current_liabilities", "current_liabilities", "financial_liabilities"],
+      "include_patterns": ["\\bborrowings\\b"],
+      "exclude_patterns": ["total", "maturities", "other\\s+than\\s+debt", "repayment", "interest"],
+      "semantic_exemplars": ["borrowings"]
+    },
+    {
+      "canonical_field": "current_other_financial_liabilities",
+      "statement_types": ["balance_sheet"],
+      "hierarchy_role": "component",
+      "valid_contexts": ["current_liabilities"],
+      "include_patterns": ["\\bother\\s+financial\\s+liabilit"],
+      "exclude_patterns": [],
+      "semantic_exemplars": ["other current financial liabilities"]
+    },
+    {
+      "canonical_field": "revenue",
+      "statement_types": ["profit_and_loss"],
+      "hierarchy_role": "total",
+      "valid_contexts": ["*"],
+      "include_patterns": [
+        "\\brevenue\\s+from\\s+operations\\b",
+        "\\brevenue\\s+from\\s+(?:sale\\s+of\\s+(?:products|goods|services)|contracts\\s+with\\s+customers)\\b",
+        "\\boperating\\s+revenue\\b",
+        "\\btotal\\s+revenue\\s+from\\s+operations\\b",
+        "\\bsale\\s+of\\s+(?:products|goods)\\s+and\\s+services\\b",
+        "\\bnet\\s+sales\\b",
+        "^turnover$",
+        "\\binterest\\s+earned\\b",
+        "\\b(?:net\\s+earned\\s+premium|premiums?\\s+earned\\s*[-–]?\\s*net)\\b"
+      ],
+      "exclude_patterns": ["other\\s+income", "total\\s+income", "unearned"],
+      "semantic_exemplars": ["revenue from operations sales and services turnover", "income from operations net sales"]
+    },
+    {
+      "canonical_field": "interest_expense",
+      "statement_types": ["profit_and_loss"],
+      "hierarchy_role": "component",
+      "valid_contexts": ["*"],
+      "include_patterns": [
+        "\\bfi[ln]{1,2}ance\\s+costs?\\b",
+        "\\binterest\\s+expended\\b",
+        "\\binterest\\s+(?:and\\s+finance\\s+)?(?:costs?|charges?|expense)\\b"
+      ],
+      "exclude_patterns": ["income", "earned", "refund", "receivable"],
+      "semantic_exemplars": ["finance costs interest expense on borrowings"]
+    },
+    {
+      "canonical_field": "ebit",
+      "statement_types": ["profit_and_loss"],
+      "hierarchy_role": "subtotal",
+      "valid_contexts": ["*"],
+      "include_patterns": [
+        "\\b(?:profit|earnings|operating\\s+profit)\\s+before\\s+(?:finance\\s+costs|interest)\\s+and\\s+tax\\b"
+      ],
+      "exclude_patterns": ["depreciation"],
+      "semantic_exemplars": ["operating profit before interest and tax ebit"]
+    },
+    {
+      "canonical_field": "pbt_before_exceptional",
+      "statement_types": ["profit_and_loss"],
+      "hierarchy_role": "subtotal",
+      "valid_contexts": ["*"],
+      "include_patterns": ["\\b(?:profit|loss)\\s*[/()]*(?:profit|loss)?\\s*before\\s+exceptional\\s+items\\s+and\\s+tax\\b"],
+      "exclude_patterns": [],
+      "semantic_exemplars": ["profit or loss before exceptional items and tax"]
+    },
+    {
+      "canonical_field": "profit_before_tax",
+      "statement_types": ["profit_and_loss"],
+      "hierarchy_role": "subtotal",
+      "valid_contexts": ["*"],
+      "include_patterns": [
+        "\\b(?:profit|loss)\\s*[/()]*(?:profit|loss)?\\s*before\\s+tax(?:es)?\\b",
+        "\\bprofit\\s+before\\s+taxation\\b"
+      ],
+      "exclude_patterns": ["exceptional", "comprehensive", "other\\s+income"],
+      "semantic_exemplars": ["profit before income tax pbt"]
+    },
+    {
+      "canonical_field": "net_profit",
+      "statement_types": ["profit_and_loss"],
+      "hierarchy_role": "total",
+      "valid_contexts": ["*"],
+      "include_patterns": [
+        "\\b(?:profit|loss)\\s*(?:/\\(?\\s*(?:loss|profit)\\s*\\)?)?\\s+for\\s+the\\s+(?:year|period)\\b",
+        "\\b(?:profit|loss)\\s+after\\s+tax(?:es|ation)?\\b",
+        "\\bnet\\s+(?:profit|loss)\\s+(?:for\\s+the\\s+(?:year|period)|after\\s+tax)\\b"
+      ],
+      "exclude_patterns": ["comprehensive", "continuing", "discontinu", "share\\s+of", "before", "attributable\\s+to\\s+non"],
+      "semantic_exemplars": ["profit after tax net profit for the year attributable to owners"]
+    },
+    {
+      "canonical_field": "cogs",
+      "statement_types": ["profit_and_loss"],
+      "hierarchy_role": "component",
+      "valid_contexts": ["*"],
+      "include_patterns": [
+        "\\bcost\\s+of\\s+(?:materials\\s+consumed|goods\\s+sold|sales|revenue)\\b",
+        "\\bpurchases?\\s+of\\s+stock[- ]in[- ]trade\\b"
+      ],
+      "exclude_patterns": [],
+      "semantic_exemplars": ["cost of raw materials consumed and goods sold"]
+    },
+    {
+      "canonical_field": "depreciation",
+      "statement_types": ["profit_and_loss"],
+      "hierarchy_role": "component",
+      "valid_contexts": ["*"],
+      "include_patterns": ["\\bdepreciation\\s+(?:and|&)\\s+amorti[sz]ation\\b", "\\bdepreciation\\s+expense\\b"],
+      "exclude_patterns": ["accumulated"],
+      "semantic_exemplars": ["depreciation and amortisation expense"]
+    },
+    {
+      "canonical_field": "operating_cash_flow",
+      "statement_types": ["cash_flow"],
+      "hierarchy_role": "subtotal",
+      "valid_contexts": ["*"],
+      "include_patterns": [
+        "net\\s+cash\\s+(?:flows?\\s+)?(?:generated\\s+(?:from|in)|used\\s+in|provided\\s+by|from)\\s*(?:/\\s*(?:\\(?used\\s+in\\)?|generated\\s+from))?\\s*operating\\s+activities",
+        "cash\\s+generated\\s+from\\s+operations"
+      ],
+      "exclude_patterns": ["before\\s+working\\s+capital", "investing", "financing"],
+      "semantic_exemplars": ["net cash inflow generated from operating activities after tax"]
+    },
+    {
+      "canonical_field": "investing_cash_flow",
+      "statement_types": ["cash_flow"],
+      "hierarchy_role": "subtotal",
+      "valid_contexts": ["*"],
+      "include_patterns": [
+        "net\\s+cash\\s+(?:flows?\\s+)?(?:generated\\s+(?:from|in)|used\\s+in|from)\\s*(?:/\\s*(?:\\(?used\\s+in\\)?|generated\\s+from))?\\s*investing\\s+activities"
+      ],
+      "exclude_patterns": [],
+      "semantic_exemplars": ["net cash flow used in investing activities"]
+    },
+    {
+      "canonical_field": "financing_cash_flow",
+      "statement_types": ["cash_flow"],
+      "hierarchy_role": "subtotal",
+      "valid_contexts": ["*"],
+      "include_patterns": [
+        "net\\s+cash\\s+(?:flows?\\s+)?(?:generated\\s+(?:from|in)|used\\s+in|from)\\s*(?:/\\s*(?:\\(?used\\s+in\\)?|generated\\s+from))?\\s*financing\\s+activities"
+      ],
+      "exclude_patterns": [],
+      "semantic_exemplars": ["net cash flow used in or from financing activities"]
+    },
+    {
+      "canonical_field": "current_maturities_debt",
+      "statement_types": ["borrowings_note"],
+      "hierarchy_role": "component",
+      "valid_contexts": ["*"],
+      "include_patterns": ["\\bcurrent\\s+maturities\\s+of\\s+long[- ]?term\\s+(?:debt|borrowings)\\b"],
+      "exclude_patterns": [],
+      "semantic_exemplars": ["current maturities of long term debt borrowings"]
+    },
+    {
+      "canonical_field": "current_maturities_lease",
+      "statement_types": ["borrowings_note"],
+      "hierarchy_role": "component",
+      "valid_contexts": ["*"],
+      "include_patterns": ["\\bcurrent\\s+maturities\\s+of\\s+(?:finance\\s+)?lease\\b"],
+      "exclude_patterns": [],
+      "semantic_exemplars": ["current maturities of lease obligations"]
+    }
+  ]
+}

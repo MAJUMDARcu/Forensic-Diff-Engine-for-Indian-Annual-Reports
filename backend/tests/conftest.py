@@ -13,6 +13,7 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 from app.core.config import settings
+from app.database import session as db_session
 from app.database.session import Base, get_db
 from app.main import app
 
@@ -36,6 +37,7 @@ def isolated_env(tmp_path: Path, monkeypatch):
         future=True,
     )
     TestingSessionLocal = sessionmaker(bind=engine, autocommit=False, autoflush=False, expire_on_commit=False)
+    monkeypatch.setattr(db_session, "SessionLocal", TestingSessionLocal)
     Base.metadata.create_all(bind=engine)
 
     def _override_get_db():
